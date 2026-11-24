@@ -21,9 +21,8 @@ class TestingConfig:
     TESTING = True
 
     JWT_SECRET_KEY = os.environ["JWT_SECRET_KEY"]
-    JWT_ACCESS_TOKEN_EXPIRES = int(
-    os.environ.get("JWT_ACCESS_TOKEN_EXPIRES", "3600")
-)
+    JWT_ACCESS_TOKEN_EXPIRES = int(os.environ.get("JWT_ACCESS_TOKEN_EXPIRES", "3600"))
+
     SQLALCHEMY_DATABASE_URI = os.environ["DATABASE_URL"]
    
 

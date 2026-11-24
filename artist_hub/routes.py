@@ -14,6 +14,22 @@ from flask import g
 
 main = Blueprint("main", __name__)
 
+def admin_required(view_function):
+    @wraps(view_function)
+    @token_required
+    def decorated(*args, **kwargs):
+        user = db.session.get(User, g.user_id)
+
+        if user is None or user.role != "admin":
+            return jsonify({
+                "code": "FORBIDDEN",
+                "message": "Admin access required"
+            }), 403
+
+        return view_function(*args, **kwargs)
+
+    return decorated
+
 def token_required(view_function):
     @wraps(view_function)
     def decorated(*args, **kwargs):
@@ -38,11 +54,17 @@ def token_required(view_function):
 
             user_id = int(payload["sub"])
 
+        except jwt.ExpiredSignatureError:
+            return jsonify({
+            "code": "EXPIRED_TOKEN",
+            "message": "Token has expired"
+    }), 401
+
         except (jwt.InvalidTokenError, KeyError, TypeError, ValueError):
             return jsonify({
-                "code": "INVALID_TOKEN",
-                "message": "Invalid or expired token"
-            }), 401
+            "code": "INVALID_TOKEN",
+            "message": "Invalid token"
+    }), 401
 
         user = db.session.get(User, user_id)
 
@@ -144,7 +166,7 @@ def login():
         "token_type": "Bearer"
 }), 200
 
-@main.route("/profile", methods=["GET"])
+@main.route("/users/me", methods=["GET"])
 @token_required
 def get_profile():
     user = db.session.get(User, g.user_id)
@@ -156,4 +178,60 @@ def get_profile():
         "created_at": user.created_at.isoformat()
     }), 200
 
+@main.route("/users/me", methods=["PATCH"])
+@token_required
+def update_profile():
+    user = db.session.get(User, g.user_id)
+
+    data = request.get_json(silent=True)
+
+    if not isinstance(data, dict):
+        return jsonify({
+            "code": "VALIDATION_ERROR",
+            "message": "A JSON object is required"
+        }), 400
+
+    if set(data.keys()) != {"email"}:
+        return jsonify({
+            "code": "INVALID_FIELDS",
+            "message": "Only email can be updated"
+        }), 400
+
+    email = data.get("email")
+
+    if not isinstance(email, str) or not email.strip():
+        return jsonify({
+            "code": "VALIDATION_ERROR",
+            "message": "A valid email is required"
+        }), 400
+
+    email = email.strip()
+
+    existing_user = User.query.filter(
+        User.email == email,
+        User.id != g.user_id
+    ).first()
+
+    if existing_user:
+        return jsonify({
+            "code": "EMAIL_TAKEN",
+            "message": "Email is already registered"
+        }), 409
+
+    user.email = email
+    db.session.commit()
+
+    return jsonify({
+        "id": user.id,
+        "email": user.email,
+        "role": user.role,
+        "created_at": user.created_at.isoformat()
+    }), 200
     
+@main.route("/admin/dashboard", methods=["GET"])
+@admin_required
+def admin_dashboard():
+    return jsonify({
+        "message": "Welcome to the admin dashboard",
+        "access": "admin"
+    }), 200
