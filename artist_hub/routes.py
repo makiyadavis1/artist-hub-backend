@@ -324,25 +324,31 @@ def create_task():
     }), 201
 
 
-@main.route("/tasks", methods=["GET"])
+
+@main.route("/tasks/<int:task_id>", methods=["GET"])
 @token_required
-def get_tasks():
-    tasks = Task.query.filter_by(user_id=g.user_id).all()
+def get_task(task_id):
+    task = Task.query.filter_by(
+        id=task_id,
+        user_id=g.user_id
+    ).first()
 
-    task_list = []
+    if task is None:
+        return jsonify({
+            "code": "NOT_FOUND",
+            "message": "Task not found"
+        }), 404
 
-    for task in tasks:
-        task_list.append({
-            "id": task.id,
-            "title": task.title,
-            "description": task.description,
-            "category": task.category,
-            "status": task.status,
-            "priority": task.priority,
-            "due_date": task.due_date.isoformat() if task.due_date else None,
-            "created_at": task.created_at.isoformat(),
-            "updated_at": task.updated_at.isoformat(),
-            "user_id": task.user_id
-        })
+    return jsonify({
+        "id": task.id,
+        "title": task.title,
+        "description": task.description,
+        "category": task.category,
+        "status": task.status,
+        "priority": task.priority,
+        "due_date": task.due_date.isoformat() if task.due_date else None,
+        "created_at": task.created_at.isoformat(),
+        "updated_at": task.updated_at.isoformat(),
+        "user_id": task.user_id
+    }), 200
 
-    return jsonify(task_list), 200
