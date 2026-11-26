@@ -1,5 +1,5 @@
-
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone, date
+from artist_hub.models import User, Task
 
 import jwt
 
@@ -16,7 +16,6 @@ main = Blueprint("main", __name__)
 
 def admin_required(view_function):
     @wraps(view_function)
-    @token_required
     def decorated(*args, **kwargs):
         user = db.session.get(User, g.user_id)
 
@@ -28,7 +27,7 @@ def admin_required(view_function):
 
         return view_function(*args, **kwargs)
 
-    return decorated
+    return token_required(decorated)
 
 def token_required(view_function):
     @wraps(view_function)
@@ -235,3 +234,115 @@ def admin_dashboard():
         "message": "Welcome to the admin dashboard",
         "access": "admin"
     }), 200
+
+
+@main.route("/tasks", methods=["POST"])
+@token_required
+def create_task():
+    data = request.get_json(silent=True)
+
+    if not isinstance(data, dict):
+        return jsonify({
+            "code": "VALIDATION_ERROR",
+            "message": "A JSON object is required"
+        }), 400
+
+    # Required fields
+    title = data.get("title")
+    category = data.get("category")
+
+    if not isinstance(title, str) or not title.strip():
+        return jsonify({
+            "code": "VALIDATION_ERROR",
+            "message": "A valid title is required"
+        }), 400
+
+    if not isinstance(category, str) or not category.strip():
+        return jsonify({
+            "code": "VALIDATION_ERROR",
+            "message": "A valid category is required"
+        }), 400
+
+    # Optional fields and defaults
+    description = data.get("description")
+    status = data.get("status", "pending")
+    priority = data.get("priority", "medium")
+    due_date = data.get("due_date")
+
+    if description is not None and not isinstance(description, str):
+        return jsonify({
+            "code": "VALIDATION_ERROR",
+            "message": "Description must be text"
+        }), 400
+
+    if status not in ["pending", "in_progress", "completed"]:
+        return jsonify({
+            "code": "VALIDATION_ERROR",
+            "message": "Invalid task status"
+        }), 400
+
+    if priority not in ["low", "medium", "high"]:
+        return jsonify({
+            "code": "VALIDATION_ERROR",
+            "message": "Invalid task priority"
+        }), 400
+
+    if due_date is not None:
+        try:
+            due_date = date.fromisoformat(due_date)
+        except (ValueError, TypeError):
+            return jsonify({
+                "code": "VALIDATION_ERROR",
+                "message": "Due date must use YYYY-MM-DD format"
+            }), 400
+
+    # Create task using the authenticated user's ID
+    task = Task(
+        title=title.strip(),
+        description=description,
+        category=category.strip(),
+        status=status,
+        priority=priority,
+        due_date=due_date,
+        user_id=g.user_id
+    )
+
+    db.session.add(task)
+    db.session.commit()
+
+    return jsonify({
+        "id": task.id,
+        "title": task.title,
+        "description": task.description,
+        "category": task.category,
+        "status": task.status,
+        "priority": task.priority,
+        "due_date": task.due_date.isoformat() if task.due_date else None,
+        "created_at": task.created_at.isoformat(),
+        "updated_at": task.updated_at.isoformat(),
+        "user_id": task.user_id
+    }), 201
+
+
+@main.route("/tasks", methods=["GET"])
+@token_required
+def get_tasks():
+    tasks = Task.query.filter_by(user_id=g.user_id).all()
+
+    task_list = []
+
+    for task in tasks:
+        task_list.append({
+            "id": task.id,
+            "title": task.title,
+            "description": task.description,
+            "category": task.category,
+            "status": task.status,
+            "priority": task.priority,
+            "due_date": task.due_date.isoformat() if task.due_date else None,
+            "created_at": task.created_at.isoformat(),
+            "updated_at": task.updated_at.isoformat(),
+            "user_id": task.user_id
+        })
+
+    return jsonify(task_list), 200
