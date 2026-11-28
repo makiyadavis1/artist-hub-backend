@@ -352,3 +352,128 @@ def get_task(task_id):
         "user_id": task.user_id
     }), 200
 
+@main.route("/tasks/<int:task_id>", methods=["PUT"])
+@token_required
+def update_task(task_id):
+    task = Task.query.filter_by(
+    id=task_id,
+    user_id=g.user_id
+).first()
+
+    if task is None:
+        return jsonify({
+            "code": "NOT_FOUND",
+            "message": "Task not found"
+        }), 404
+
+    data = request.get_json(silent=True)
+
+    if not isinstance(data, dict):
+        return jsonify({
+            "code": "INVALID_REQUEST",
+            "message": "A valid JSON object is required"
+        }), 400
+
+    task.title = data.get("title", task.title)
+    task.description = data.get("description", task.description)
+    task.category = data.get("category", task.category)
+    task.status = data.get("status", task.status)
+    task.priority = data.get("priority", task.priority)
+    task.due_date = (
+        date.fromisoformat(data["due_date"])
+        if data.get("due_date")
+        else None
+    )
+
+    db.session.commit()
+
+    return jsonify({
+        "id": task.id,
+        "title": task.title,
+        "description": task.description,
+        "category": task.category,
+        "status": task.status,
+        "priority": task.priority,
+        "due_date": task.due_date.isoformat() if task.due_date else None,
+        "created_at": task.created_at.isoformat(),
+        "updated_at": task.updated_at.isoformat(),
+        "user_id": task.user_id
+    }), 200
+
+@main.route("/tasks/<int:task_id>", methods=["PATCH"])
+@token_required
+def patch_task(task_id):
+    task = Task.query.filter_by(
+    id=task_id,
+    user_id=g.user_id
+).first()
+
+    if task is None:
+        return jsonify({
+            "code": "NOT_FOUND",
+            "message": "Task not found"
+        }), 404
+
+    data = request.get_json(silent=True)
+
+    if not isinstance(data, dict):
+        return jsonify({
+            "code": "INVALID_REQUEST",
+            "message": "A valid JSON object is required"
+        }), 400
+
+    if "title" in data:
+        task.title = data["title"]
+
+    if "description" in data:
+        task.description = data["description"]
+
+    if "category" in data:
+        task.category = data["category"]
+
+    if "status" in data:
+        task.status = data["status"]
+
+    if "priority" in data:
+        task.priority = data["priority"]
+
+    if "due_date" in data:
+        task.due_date = (
+            date.fromisoformat(data["due_date"])
+            if data["due_date"]
+            else None
+        )
+
+    db.session.commit()
+
+    return jsonify({
+        "id": task.id,
+        "title": task.title,
+        "description": task.description,
+        "category": task.category,
+        "status": task.status,
+        "priority": task.priority,
+        "due_date": task.due_date.isoformat() if task.due_date else None,
+        "created_at": task.created_at.isoformat(),
+        "updated_at": task.updated_at.isoformat(),
+        "user_id": task.user_id
+    }), 200
+
+@main.route("/tasks/<int:task_id>", methods=["DELETE"])
+@token_required
+def delete_task(task_id):
+    task = Task.query.filter_by(
+    id=task_id,
+    user_id=g.user_id
+).first()
+
+    if task is None:
+        return jsonify({
+            "code": "NOT_FOUND",
+            "message": "Task not found"
+        }), 404
+
+    db.session.delete(task)
+    db.session.commit()
+
+    return "", 204
