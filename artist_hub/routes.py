@@ -236,6 +236,7 @@ def admin_dashboard():
     }), 200
 
 
+
 @main.route("/tasks", methods=["POST"])
 @token_required
 def create_task():
@@ -296,7 +297,33 @@ def create_task():
                 "message": "Due date must use YYYY-MM-DD format"
             }), 400
 
-    # Create task using the authenticated user's ID
+    # Determine task owner
+    requested_user_id = data.get("user_id", g.user_id)
+
+    user = db.session.get(User, g.user_id)
+
+    if user is None:
+        return jsonify({
+            "code": "INVALID_TOKEN",
+            "message": "Authenticated user not found"
+        }), 401
+
+    if user.role != "admin" and requested_user_id != g.user_id:
+        return jsonify({
+            "code": "FORBIDDEN",
+            "message": "You cannot create tasks for another user"
+        }), 403
+
+    # Check whether the requested task owner exists
+    task_owner = db.session.get(User, requested_user_id)
+
+    if task_owner is None:
+        return jsonify({
+            "code": "NOT_FOUND",
+            "message": "Task owner not found"
+        }), 404
+
+    # Create task
     task = Task(
         title=title.strip(),
         description=description,
@@ -304,7 +331,7 @@ def create_task():
         status=status,
         priority=priority,
         due_date=due_date,
-        user_id=g.user_id
+        user_id=requested_user_id
     )
 
     db.session.add(task)
@@ -322,6 +349,7 @@ def create_task():
         "updated_at": task.updated_at.isoformat(),
         "user_id": task.user_id
     }), 201
+
 
 
 
@@ -352,13 +380,14 @@ def get_task(task_id):
         "user_id": task.user_id
     }), 200
 
+
 @main.route("/tasks/<int:task_id>", methods=["PUT"])
 @token_required
 def update_task(task_id):
     task = Task.query.filter_by(
-    id=task_id,
-    user_id=g.user_id
-).first()
+        id=task_id,
+        user_id=g.user_id
+    ).first()
 
     if task is None:
         return jsonify({
@@ -374,16 +403,71 @@ def update_task(task_id):
             "message": "A valid JSON object is required"
         }), 400
 
-    task.title = data.get("title", task.title)
-    task.description = data.get("description", task.description)
-    task.category = data.get("category", task.category)
-    task.status = data.get("status", task.status)
-    task.priority = data.get("priority", task.priority)
-    task.due_date = (
-        date.fromisoformat(data["due_date"])
-        if data.get("due_date")
-        else None
-    )
+    title = data.get("title", task.title)
+    category = data.get("category", task.category)
+    description = data.get("description", task.description)
+    status = data.get("status", task.status)
+    priority = data.get("priority", task.priority)
+
+    if not isinstance(title, str) or not title.strip():
+        return jsonify({
+            "code": "VALIDATION_ERROR",
+            "message": "A valid title is required"
+        }), 400
+
+    if not isinstance(category, str) or not category.strip():
+        return jsonify({
+            "code": "VALIDATION_ERROR",
+            "message": "A valid category is required"
+        }), 400
+
+    if description is not None and not isinstance(description, str):
+        return jsonify({
+            "code": "VALIDATION_ERROR",
+            "message": "Description must be text"
+        }), 400
+
+    if not isinstance(status, str) or status not in [
+        "pending", "in_progress", "completed"
+    ]:
+        return jsonify({
+            "code": "VALIDATION_ERROR",
+            "message": "Invalid task status"
+        }), 400
+
+    if not isinstance(priority, str) or priority not in [
+        "low", "medium", "high"
+    ]:
+        return jsonify({
+            "code": "VALIDATION_ERROR",
+            "message": "Invalid task priority"
+        }), 400
+
+    due_date = task.due_date
+
+    if "due_date" in data:
+        if data["due_date"] is None or data["due_date"] == "":
+            due_date = None
+        elif not isinstance(data["due_date"], str):
+            return jsonify({
+                "code": "VALIDATION_ERROR",
+                "message": "Due date must use YYYY-MM-DD format"
+            }), 400
+        else:
+            try:
+                due_date = date.fromisoformat(data["due_date"])
+            except ValueError:
+                return jsonify({
+                    "code": "VALIDATION_ERROR",
+                    "message": "Due date must use YYYY-MM-DD format"
+                }), 400
+
+    task.title = title.strip()
+    task.category = category.strip()
+    task.description = description
+    task.status = status
+    task.priority = priority
+    task.due_date = due_date
 
     db.session.commit()
 
@@ -400,13 +484,15 @@ def update_task(task_id):
         "user_id": task.user_id
     }), 200
 
+
+
 @main.route("/tasks/<int:task_id>", methods=["PATCH"])
 @token_required
 def patch_task(task_id):
     task = Task.query.filter_by(
-    id=task_id,
-    user_id=g.user_id
-).first()
+        id=task_id,
+        user_id=g.user_id
+    ).first()
 
     if task is None:
         return jsonify({
@@ -423,26 +509,65 @@ def patch_task(task_id):
         }), 400
 
     if "title" in data:
-        task.title = data["title"]
-
-    if "description" in data:
-        task.description = data["description"]
+        if not isinstance(data["title"], str) or not data["title"].strip():
+            return jsonify({
+                "code": "VALIDATION_ERROR",
+                "message": "A valid title is required"
+            }), 400
+        task.title = data["title"].strip()
 
     if "category" in data:
-        task.category = data["category"]
+        if not isinstance(data["category"], str) or not data["category"].strip():
+            return jsonify({
+                "code": "VALIDATION_ERROR",
+                "message": "A valid category is required"
+            }), 400
+        task.category = data["category"].strip()
+
+    if "description" in data:
+        if data["description"] is not None and not isinstance(data["description"], str):
+            return jsonify({
+                "code": "VALIDATION_ERROR",
+                "message": "Description must be text"
+            }), 400
+        task.description = data["description"]
 
     if "status" in data:
+        if not isinstance(data["status"], str) or data["status"] not in [
+            "pending", "in_progress", "completed"
+        ]:
+            return jsonify({
+                "code": "VALIDATION_ERROR",
+                "message": "Invalid task status"
+            }), 400
         task.status = data["status"]
 
     if "priority" in data:
+        if not isinstance(data["priority"], str) or data["priority"] not in [
+            "low", "medium", "high"
+        ]:
+            return jsonify({
+                "code": "VALIDATION_ERROR",
+                "message": "Invalid task priority"
+            }), 400
         task.priority = data["priority"]
 
     if "due_date" in data:
-        task.due_date = (
-            date.fromisoformat(data["due_date"])
-            if data["due_date"]
-            else None
-        )
+        if data["due_date"] is None or data["due_date"] == "":
+            task.due_date = None
+        elif not isinstance(data["due_date"], str):
+            return jsonify({
+                "code": "VALIDATION_ERROR",
+                "message": "Due date must use YYYY-MM-DD format"
+            }), 400
+        else:
+            try:
+                task.due_date = date.fromisoformat(data["due_date"])
+            except ValueError:
+                return jsonify({
+                    "code": "VALIDATION_ERROR",
+                    "message": "Due date must use YYYY-MM-DD format"
+                }), 400
 
     db.session.commit()
 
@@ -458,6 +583,7 @@ def patch_task(task_id):
         "updated_at": task.updated_at.isoformat(),
         "user_id": task.user_id
     }), 200
+
 
 @main.route("/tasks/<int:task_id>", methods=["DELETE"])
 @token_required
