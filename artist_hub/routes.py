@@ -1,3 +1,5 @@
+import math
+
 from datetime import datetime, timedelta, timezone, date
 from artist_hub.models import User, Task
 
@@ -378,6 +380,67 @@ def get_task(task_id):
         "created_at": task.created_at.isoformat(),
         "updated_at": task.updated_at.isoformat(),
         "user_id": task.user_id
+    }), 200
+
+
+@main.route("/tasks", methods=["GET"])
+@token_required
+def get_tasks():
+    # Read pagination parameters
+    page = request.args.get("page", default=1, type=int)
+    per_page = request.args.get("per_page", default=10, type=int)
+
+    # Validate pagination parameters
+    if page < 1:
+        return jsonify({
+            "code": "VALIDATION_ERROR",
+            "message": "Page must be at least 1"
+        }), 400
+
+    if per_page < 1 or per_page > 50:
+        return jsonify({
+            "code": "VALIDATION_ERROR",
+            "message": "Per page must be between 1 and 50"
+        }), 400
+
+    # Retrieve only the authenticated user's tasks
+    base_query = Task.query.filter_by(
+        user_id=g.user_id
+    ).order_by(Task.id.asc())
+
+    total = base_query.count()
+
+    tasks = base_query.offset(
+        (page - 1) * per_page
+    ).limit(per_page).all()
+
+    # Calculate total pages
+    pages = math.ceil(total / per_page) if total > 0 else 0
+
+    # Return tasks and pagination metadata
+    return jsonify({
+        "success": True,
+        "data": {
+            "items": [
+                {
+                    "id": task.id,
+                    "title": task.title,
+                    "description": task.description,
+                    "category": task.category,
+                    "status": task.status,
+                    "priority": task.priority,
+                    "due_date": task.due_date.isoformat() if task.due_date else None,
+                    "created_at": task.created_at.isoformat(),
+                    "updated_at": task.updated_at.isoformat(),
+                    "user_id": task.user_id
+                }
+                for task in tasks
+            ],
+            "page": page,
+            "per_page": per_page,
+            "total": total,
+            "pages": pages
+        }
     }), 200
 
 
