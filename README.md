@@ -25,44 +25,44 @@ ArtistHub is designed to help independent artists manage their music careers in 
 
 1. Clone the repository:
 
-   ```bash
+   
    git clone https://github.com/makiyadavis1/artist-hub-backend.git
    cd artist-hub-backend
-   ```
+  
 
 2. Create a virtual environment:
 
-   ```bash
+   
    python3 -m venv venv
-   ```
+   
 
 3. Activate the virtual environment:
 
-   ```bash
+   
    source venv/bin/activate
-   ```
+   
 
 4. Install dependencies:
 
-   ```bash
+   
    pip install -r requirements.txt
-   ```
+   
 
 5. Set up your environment variables (see below).
 
 6. Run the application:
 
-   ```bash
+   
    python run.py
-   ```
+   
 
 ## Environment Variables
 
 Create a `.env` file by copying `.env.example`:
 
-```bash
-cp .env.example .env
-```
+
+   cp .env.example .env
+
 
 Update the values in `.env`:
 
@@ -79,20 +79,110 @@ Once database models have been created, use these commands:
 
 1. Initialize migrations (first time only):
 
-   ```bash
+   
    flask --app run.py db init
-   ```
+   
 
 2. Generate a migration after making model changes:
 
-   ```bash
+  
    flask --app run.py db migrate -m "Describe your changes"
-   ```
+ 
 
 3. Apply migrations to the database:
 
-   ```bash
+  
    flask --app run.py db upgrade
-   ```
+  
 
 The migration initialization command only needs to be run once per project. Future database changes generally require the migrate and upgrade commands.
+------------------------------------------------------------------
+## Run with Docker Compose
+
+### 1. Environment variables
+
+Create your local `.env` file from the example:
+
+
+   cp .env.example .env
+
+
+Update `.env` with your local configuration:
+
+- `JWT_SECRET_KEY` — a strong, randomly generated secret used to sign authentication tokens.
+- `JWT_ACCESS_TOKEN_EXPIRES` — token expiration time in seconds.
+- `DATABASE_URL` — database connection string.
+
+**Important:**
+- `.env.example` is a template. Docker Compose loads `.env`, not `.env.example`.
+- Never commit `.env` or expose its secrets.
+- In Docker Compose, `DATABASE_URL` is configured for the PostgreSQL service and overrides any value loaded from `.env`.
+
+The PostgreSQL connection string format is:
+
+
+   postgresql+psycopg://USERNAME:PASSWORD@db:5432/DATABASE_NAME
+
+
+The hostname `db` refers to the PostgreSQL service defined in `docker-compose.yml`.
+
+### 2. Start the services
+
+Build the application image and start the web and database services:
+
+
+   docker compose up --build
+
+To run the services in the background:
+
+
+   docker compose up -d --build
+
+
+Check their status:
+
+
+   docker compose ps
+
+
+### 3. Run database migrations
+Run this after the first docker compose up or whenever you change models and create a new migration.
+Apply pending database migrations inside the running web container:
+
+
+   docker compose exec web flask --app 'artist_hub:create_app("dev")' db upgrade
+
+
+### 4. Verify the API
+
+Check the health endpoint:
+
+
+   GET http://localhost:8000/health
+
+
+Expected response:
+
+
+   {
+   "status": "ok"
+   }
+
+Verify authentication and task functionality:
+
+1. Register a user using `POST /auth/register`.
+2. Log in using `POST /auth/login` and obtain an access token.
+3. Create a task using `POST /tasks` with the access token in the Bearer authorization header.
+4. Retrieve the task using `GET /tasks/<id>`.
+
+### 5. Optional: Verify database persistence
+
+Restart the Compose services:
+
+
+   docker compose restart
+
+
+Retrieve the previously created task again. If it still exists, the PostgreSQL data volume is persisting records across container restarts.
+
+**Note:** Restarting containers does not delete the named PostgreSQL volume. Avoid `docker compose down -v` when you want to preserve local database data.

@@ -1,0 +1,19 @@
+# Python virtual environment
+venv/
+
+# Environment variables and secrets
+.env
+
+# Git history
+.git/
+
+# Python cache files
+__pycache__/
+*.pyc
+
+# Local application data
+instance/
+*.db
+
+# Migration-independent temporary files
+.DS_Store
